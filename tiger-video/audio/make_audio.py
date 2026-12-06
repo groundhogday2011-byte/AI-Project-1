@@ -1,10 +1,13 @@
 """Builds the soundtrack for thin-line.html: an original retro chiptune score
 (written for this video) plus the narration clips, mixed with music ducking.
-Usage: python3 make_audio.py <vo_dir> <out.wav>"""
-import sys, wave, numpy as np
+Usage: python3 make_audio.py <vo_dir> <out.wav> [config.json]
+config.json (optional): {"dur": seconds, "finale": seconds, "vo": [[clip_number, start], ...]}"""
+import sys, wave, json, numpy as np
+CFG = json.load(open(sys.argv[3])) if len(sys.argv) > 3 else {}
 
 SR = 44100
-DUR = 65.0
+DUR = CFG.get("dur", 65.0)
+FINALE = CFG.get("finale", 58.0)
 EIGHTH = 7.0 / 32  # intro = 4 bars of 8 eighths in 7 seconds
 
 def hz(n): return 440.0 * 2 ** ((n - 69) / 12)
@@ -54,7 +57,7 @@ phrase(0.35)
 # bed: soft arpeggios over C - Am - F - G, from 7.3s to 58s
 CHORDS = [[60,64,67], [57,60,64], [53,57,60], [55,59,62]]
 t = 7.3; k = 0
-while t < 57.6:
+while t < FINALE - .4:
     ch = CHORDS[(k // 2) % 4]
     for e in range(8):
         put(square(hz(ch[e % 3] + 12), EIGHTH * .6, .125), t + e * EIGHTH, .045)
@@ -65,15 +68,15 @@ while t < 57.6:
     t += 8 * EIGHTH; k += 1
 
 # finale: theme returns, then a held C major chord
-phrase(58.0, .9, bars=3)
-end = 58.0 + 24 * EIGHTH
+phrase(FINALE, .9, bars=3)
+end = FINALE + 24 * EIGHTH
 for n in [60, 64, 67, 72]:
     s = square(hz(n), 1.6, .25) * np.exp(-np.linspace(0, 3, int(1.6 * SR)))
     put(s, end, .09)
 put(tri(hz(36), 1.6) * np.exp(-np.linspace(0, 2, int(1.6 * SR))), end, .35)
 
 # --- narration: (clip number, start time) ---
-VO = [(1, 2.5), (2, 7.6), (3, 12.5), (4, 21.0), (5, 29.0), (6, 34.0), (7, 42.9), (8, 53.5), (9, 58.6)]
+VO = CFG.get("vo") or [(1, 2.5), (2, 7.6), (3, 12.5), (4, 21.0), (5, 29.0), (6, 34.0), (7, 42.9), (8, 53.5), (9, 58.6)]
 vo = np.zeros_like(out)
 for n, st in VO:
     with wave.open(f"{sys.argv[1]}/l{n}.wav") as w:
