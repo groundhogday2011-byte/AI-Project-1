@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Walks a Thin Line: Tiger Woods, Hero World Challenge Rounds 1–3</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;display:flex;align-items:center;justify-content:center;flex-direction:column}
+  canvas{max-width:100vw;max-height:100vh;aspect-ratio:16/9;width:100vw}
+  #play{position:fixed;inset:0;margin:auto;width:220px;height:64px;font:700 20px Helvetica,Arial;border:0;border-radius:32px;background:#e01b24;color:#fff;cursor:pointer}
+</style>
+</head>
+<body>
+<canvas id="c" width="1280" height="720"></canvas>
+<script>
+const W = 1280, H = 720, DURATION = 65;
+const c = document.getElementById('c'), x = c.getContext('2d');
+const RED = '#e01b24';
+
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const ease = t => 1 - Math.pow(1 - clamp(t), 3);
+const back = t => { t = clamp(t); const s = 1.7; return 1 + (s + 1) * Math.pow(t - 1, 3) + s * Math.pow(t - 1, 2); };
+const inOut = t => { t = clamp(t); return t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2; };
+const vis = (t, a, b, f = .5) => clamp((t - a) / f) * clamp((b - t) / f);
+const rnd = s => { const v = Math.sin(s * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+
+function text(s, px, py, size, o = {}) {
+  x.save();
+  x.globalAlpha *= o.alpha ?? 1;
+  x.font = `${o.italic ? 'italic ' : ''}${o.weight || 800} ${size}px ${o.font || 'Helvetica Neue, Arial, sans-serif'}`;
+  x.textAlign = o.align || 'center'; x.textBaseline = 'middle';
+  x.fillStyle = o.color || '#fff';
+  if (o.spacing) x.letterSpacing = o.spacing + 'px';
+  if (o.shadow) { x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = 20; }
+  if (o.glow) { x.shadowColor = o.glow; x.shadowBlur = 30; }
+  x.fillText(s, px, py);
+  x.restore();
+}
+
+// ---------- shared flair ----------
+function sparkles(t, n = 40, col = '255,255,255') {
+  for (let i = 0; i < n; i++) {
+    const sx = rnd(i) * W, sp = 20 + rnd(i + 9) * 40;
+    const sy = (H + 40 - ((t * sp + rnd(i + 3) * H) % (H + 80)));
+    const tw = .3 + .7 * Math.abs(Math.sin(t * 2 + i));
+    x.fillStyle = `rgba(${col},${.35 * tw})`;
+    x.beginPath(); x.arc(sx, sy, 1 + rnd(i + 5) * 2.5, 0, 7); x.fill();
+  }
+}
+function sweep(t, t0, y0, y1) { // diagonal light sweep across a band
+  const p = clamp((t - t0) / .9); if (p <= 0 || p >= 1) return;
+  x.save(); x.globalCompositeOperation = 'lighter';
+  const sx = -300 + p * (W + 600);
+  const g = x.createLinearGradient(sx - 120, 0, sx + 120, 0);
+  g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.5, 'rgba(255,255,255,.35)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(sx - 120, y0, 240, y1 - y0);
+  x.restore();
+}
+function wipe(t, t0) { // red slash transition
+  const p = (t - t0) / .55; if (p <= 0 || p >= 1) return;
+  x.save(); x.fillStyle = RED;
+  const cx = -W * .4 + inOut(p) * W * 1.8;
+  x.beginPath(); x.moveTo(cx - 260, 0); x.lineTo(cx + 120, 0); x.lineTo(cx - 20, H); x.lineTo(cx - 400, H); x.fill();
+  x.fillStyle = '#fff'; x.beginPath(); x.moveTo(cx + 130, 0); x.lineTo(cx + 150, 0); x.lineTo(cx + 10, H); x.lineTo(cx - 10, H); x.fill();
+  x.restore();
+}
+function lowerThird(t, t0) { // persistent broadcast bug
+  const a = clamp((t - t0) / .5);
+  x.save(); x.globalAlpha = a;
+  x.fillStyle = 'rgba(0,0,0,.6)'; x.fillRect(30, 30, 300, 36);
+  x.fillStyle = RED; x.fillRect(30, 30, 72, 36);
+  text('R3 FINAL', 66, 48, 13, { weight: 800 });
+  text('HERO WORLD CHALLENGE', 116, 48, 14, { weight: 700, align: 'left', spacing: 1 });
+  x.restore();
+}
+function green(t, tint = 0) {
+  const g = x.createRadialGradient(W/2, H/2, 100, W/2, H/2, 900);
+  g.addColorStop(0, tint ? '#245c33' : '#1f5a2d'); g.addColorStop(1, '#0a2312');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.save(); x.globalAlpha = .05; x.fillStyle = '#fff';
+  for (let i = 0; i < 12; i += 2) x.fillRect(0, i * 60 + ((t * 4) % 120) - 60, W, 60);
+  x.restore();
+}
+function ball(px, py, r) {
+  x.save();
+  x.fillStyle = 'rgba(0,0,0,.35)'; x.beginPath(); x.ellipse(px + r*.3, py + r*.6, r, r*.4, 0, 0, 7); x.fill();
+  const g = x.createRadialGradient(px - r*.35, py - r*.35, r*.1, px, py, r);
+  g.addColorStop(0, '#fff'); g.addColorStop(1, '#c4c4c4');
+  x.fillStyle = g; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill();
+  x.restore();
+}
+function cup(px, py, r) {
+  x.fillStyle = '#050505'; x.beginPath(); x.ellipse(px, py, r, r * .55, 0, 0, 7); x.fill();
+  x.strokeStyle = 'rgba(255,255,255,.5)'; x.lineWidth = 2; x.stroke();
+}
+function vignette(k = .6) {
+  const g = x.createRadialGradient(W/2, H/2, H*.3, W/2, H/2, H*.95);
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,0,${k})`);
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+}
+
+// ---------- scene 1: retro pixel-art "title screen" (0–7) ----------
+const px = document.createElement('canvas'); px.width = 160; px.height = 90;
+const p = px.getContext('2d');
+function prect(col, a, b, w, h) { p.fillStyle = col; p.fillRect(a | 0, b | 0, w, h); }
+function golferSprite(ox, oy, frame) { // tiny original 8-bit golfer
+  prect('#f2c9a0', ox + 2, oy, 4, 4);          // head
+  prect('#c81e1e', ox + 1, oy + 4, 6, 6);      // red shirt
+  prect('#222', ox + 1, oy + 10, 6, 6);        // trousers
+  prect('#fff', ox, oy + 16, 3, 1); prect('#fff', ox + 5, oy + 16, 3, 1); // shoes
+  const club = [[8, 2], [9, -4], [-3, 8], [9, -4]][frame];
+  p.strokeStyle = '#ccc'; p.lineWidth = 1; p.beginPath();
+  p.moveTo(ox + 4, oy + 7); p.lineTo(ox + 4 + club[0], oy + 7 + club[1] + 6); p.stroke();
+}
+function scene1(t) {
+  p.imageSmoothingEnabled = false;
+  // sky bands
+  ['#5ab0ff', '#7cc4ff', '#a0d8ff', '#c8ebff'].forEach((col, i) => prect(col, 0, i * 12, 160, 12));
+  // pixel clouds
+  for (let i = 0; i < 3; i++) {
+    const cx = ((i * 60 + t * 6) % 200) - 20;
+    prect('#fff', cx, 8 + i * 6, 16, 3); prect('#fff', cx + 3, 6 + i * 6, 10, 2);
+  }
+  prect('#2ec4c4', 0, 48, 160, 4);                  // sea
+  prect('#3cb043', 0, 52, 160, 38);                 // fairway
+  for (let i = 0; i < 160; i += 16) prect('#36a03c', i + ((t * 8) | 0) % 16, 52, 8, 38);
+  prect('#6fd46f', 100, 58, 40, 10);                // green
+  prect('#fff', 128, 44, 1, 18); prect('#e01b24', 129, 44, 7, 4); // pin
+  // palms
+  [[12, 30], [148, 34]].forEach(([a, b]) => { prect('#6b4a2a', a, b, 2, 22); prect('#2f8a3a', a - 6, b - 2, 14, 3); prect('#2f8a3a', a - 3, b - 4, 8, 2); });
+  // golfer + pixel ball arc to the pin
+  const frame = t < 1.2 ? 0 : t < 1.5 ? 1 : t < 1.65 ? 2 : 3;
+  golferSprite(24, 50, frame);
+  if (t > 1.6) {
+    const q = clamp((t - 1.6) / 1.6);
+    const bx = 34 + q * 94, by = 66 - Math.sin(q * Math.PI) * 40 - q * 4;
+    prect('#fff', bx, by, 2, 2);
+  }
+  x.imageSmoothingEnabled = false;
+  x.drawImage(px, 0, 0, W, H);
+  // chunky pixel title
+  const a = clamp((t - 2.6) / .3);
+  x.save(); x.globalAlpha = a;
+  x.fillStyle = 'rgba(10,20,60,.75)'; x.fillRect(180, 70, 920, 190);
+  x.strokeStyle = '#ffd23f'; x.lineWidth = 8; x.strokeRect(180, 70, 920, 190);
+  const font = '"Courier New", monospace';
+  const drop = (s, y, sz, col) => { text(s, W/2 + 6, y + 6, sz, { font, color: '#000' }); text(s, W/2, y, sz, { font, color: col }); };
+  drop('WALKS A THIN LINE', 150 + (1 - back((t - 2.6) / .6)) * -60, 80, '#ffd23f');
+  drop('HERO WORLD CHALLENGE · BAHAMAS', 225, 30, '#fff');
+  x.restore();
+  if (t > 4 && Math.floor(t * 2.5) % 2 === 0) text('PRESS START', W/2, 640, 40, { font: '"Courier New", monospace', color: '#fff', glow: '#000' });
+  // scanlines
+  x.save(); x.globalAlpha = .12; x.fillStyle = '#000';
+  for (let y = 0; y < H; y += 4) x.fillRect(0, y, W, 2);
+  x.restore();
+  // power-on flash at end
+  if (t > 6.6) { x.fillStyle = `rgba(255,255,255,${clamp((t - 6.6) / .4)})`; x.fillRect(0, 0, W, H); }
+}
+
+// ---------- scene 2: modern title with flair (7–12) ----------
+function scene2(t) {
+  const lt = t - 7;
+  green(t);
+  sparkles(t, 50);
+  const lp = ease(lt / 1.4);
+  x.save(); x.shadowColor = '#fff'; x.shadowBlur = 16;
+  x.strokeStyle = 'rgba(255,255,255,.95)'; x.lineWidth = 2;
+  x.beginPath(); x.moveTo(80, 470); x.lineTo(80 + (W - 160) * lp, 470); x.stroke(); x.restore();
+  const bp = inOut((lt - .4) / 4);
+  ball(80 + (W - 160) * bp, 459, 11);
+  vignette();
+  const z = 1 + .04 * lt;  // slow push-in
+  x.save(); x.translate(W/2, 290); x.scale(z, z); x.translate(-W/2, -290);
+  text('WALKS A', W/2, 210, 54, { weight: 500, spacing: 14, alpha: clamp(lt / .5), shadow: true });
+  text('THIN LINE', W/2, 300, 130 * back(lt / .7), { spacing: 10, alpha: clamp(lt / .3), shadow: true });
+  x.restore();
+  sweep(t, 8.2, 220, 380);
+  text('TIGER WOODS  ·  HERO WORLD CHALLENGE  ·  ROUNDS 1–3', W/2, 560, 24, { weight: 500, spacing: 4, alpha: clamp((lt - .8) / .5), color: '#cfe8d4' });
+  if (lt < .4) { x.fillStyle = `rgba(255,255,255,${1 - lt / .4})`; x.fillRect(0, 0, W, H); }
+}
+
+// ---------- scene 3: comeback vs struggle (12–20.5) ----------
+function scene3(t) {
+  const lt = t - 12;
+  x.fillStyle = '#0c0c10'; x.fillRect(0, 0, W, H);
+  x.fillStyle = 'rgba(224,27,36,.14)'; x.fillRect(0, 0, W/2, H);
+  x.fillStyle = 'rgba(80,120,200,.12)'; x.fillRect(W/2, 0, W/2, H);
+  sparkles(t, 25);
+  const pp = ease(lt / 1.2);
+  x.save(); x.shadowColor = '#fff'; x.shadowBlur = 12;
+  x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath();
+  for (let py = 0; py <= H * pp; py += 6) {
+    const xx = W/2 + Math.sin(py / 40 + lt * 3) * 7 * clamp(lt - 1);
+    py ? x.lineTo(xx, py) : x.moveTo(xx, py);
+  }
+  x.stroke(); x.restore();
+  text('COMEBACK', W/4, 260, 66 * back((lt - .5) / .6), { alpha: clamp((lt - .5) / .3), color: '#ff5a61' });
+  text('STRUGGLE', W*3/4, 260, 66 * back((lt - 1) / .6), { alpha: clamp((lt - 1) / .3), color: '#8fb3ff' });
+  text('First event since July 2024', W/4, 340, 24, { weight: 400, alpha: clamp((lt - 1.6) / .5), color: '#ddd' });
+  text('19th of 19 · 9 over par', W*3/4, 340, 24, { weight: 400, alpha: clamp((lt - 3.4) / .5), color: '#ddd' });
+  // big stat stamps
+  text('2+ YEARS', W/4, 470, 80, { alpha: clamp((lt - 2.2) / .4), color: 'rgba(255,90,97,.9)' });
+  text('+9', W*3/4, 470, 100, { alpha: clamp((lt - 4) / .4), color: 'rgba(143,179,255,.9)' });
+  lowerThird(t, 12.5);
+  wipe(t, 11.75);
+}
+
+// ---------- scene 4: scores trend (20.5–28.5) ----------
+function scene4(t) {
+  const lt = t - 20.5;
+  green(t, 1); sparkles(t, 30); vignette(.7);
+  text('BETTER EVERY DAY', W/2, 110, 44, { spacing: 6, alpha: clamp(lt / .4) });
+  sweep(t, 21, 80, 140);
+  const rounds = [['R1', 77, '+5'], ['R2', 75, '+3'], ['R3', 73, '+1']];
+  const base = 600, scale = 34, pts = [];
+  rounds.forEach(([r, s, rel], i) => {
+    const k = back((lt - .5 - i * 1.6) / .7);   // timed to the narration's "77… 75… 73"
+    const cx = 400 + i * 240, hgt = (s - 66) * scale * clamp(k, 0, 1.08), w = 120;
+    const g = x.createLinearGradient(0, base - hgt, 0, base);
+    g.addColorStop(0, i === 2 ? '#ffffff' : 'rgba(255,255,255,.75)'); g.addColorStop(1, 'rgba(255,255,255,.25)');
+    x.fillStyle = g; x.fillRect(cx - w/2, base - hgt, w, hgt);
+    text(r, cx, base + 34, 26, { weight: 600, color: '#cfe8d4' });
+    text(String(s), cx, base - hgt - 40, 54, { alpha: clamp(k), glow: i === 2 ? 'rgba(255,255,255,.8)' : null });
+    text(rel, cx, base - hgt + 28, 22, { alpha: clamp(k), color: '#1f5a2d', weight: 700 });
+    pts.push([cx, base - (s - 66) * scale - 80]);
+  });
+  const tp = clamp((lt - 4.6) / .9);
+  if (tp > 0) {
+    x.strokeStyle = RED; x.lineWidth = 4; x.setLineDash([10, 8]); x.beginPath();
+    const sx = pts[0][0] - 80, sy = pts[0][1] - 20, ex = pts[2][0] + 80, ey = pts[2][1] + 20;
+    x.moveTo(sx, sy); x.lineTo(sx + (ex - sx) * tp, sy + (ey - sy) * tp); x.stroke(); x.setLineDash([]);
+  }
+  text('9 over after 54 holes', W/2, 680, 22, { weight: 400, alpha: clamp((lt - 5) / .5), color: '#cfe8d4' });
+  lowerThird(t, 20.5);
+  wipe(t, 20.25);
+}
+
+// ---------- scene 5: the putting line (28.5–33.5) ----------
+function scene5(t) {
+  const lt = t - 28.5;
+  green(t);
+  const cx = 1000, cy = 420;
+  cup(cx, cy, 26);
+  const path = q => [220 + (cx - 220) * q, 520 - 100 * q - Math.sin(q * Math.PI) * 140];
+  x.strokeStyle = 'rgba(255,255,255,.55)'; x.lineWidth = 2; x.setLineDash([4, 8]); x.beginPath();
+  for (let i = 0; i <= 50 * clamp(lt / .8); i++) { const [a, b] = path(i / 50); i ? x.lineTo(a, b) : x.moveTo(a, b); }
+  x.stroke(); x.setLineDash([]);
+  const q0 = inOut((lt - .6) / 2);
+  let bx, by;
+  if (q0 < .97) [bx, by] = path(q0);
+  else {
+    const q = clamp((lt - 2.6) / .8), ang = Math.PI - q * Math.PI * 1.1;
+    bx = cx + Math.cos(ang) * 30 + q * 40; by = cy + Math.sin(ang) * -16 + q * 14;
+  }
+  // motion trail
+  for (let k = 1; k <= 6; k++) {
+    const [tx, ty] = path(clamp(q0 - k * .02));
+    if (q0 < .97) { x.fillStyle = `rgba(255,255,255,${.12 - k * .018})`; x.beginPath(); x.arc(tx, ty, 10, 0, 7); x.fill(); }
+  }
+  ball(bx, by, 10);
+  vignette(.7);
+  const shake = lt > 2.8 && lt < 3.2 ? Math.sin(lt * 90) * 6 : 0;
+  text('SO CLOSE', W/2 + shake, 120, 76 * back((lt - 2.8) / .5), { alpha: clamp((lt - 2.8) / .3), shadow: true });
+  text('The putter has been his biggest battle in the Bahamas', W/2, 640, 28, { weight: 500, alpha: clamp((lt - .3) / .5), shadow: true });
+  lowerThird(t, 28.5);
+  wipe(t, 28.25);
+}
+
+// ---------- scene 6: the leaderboard (33.5–53) ----------
+const BOARD = [
+  ['T1', 'SCOTTIE SCHEFFLER', '-14', '', 34.6],
+  ['T1', 'SAM BURNS', '-14', '64 · low round of the week', 35.6],
+  ['T3', 'MATT FITZPATRICK', '-13', '', 43.3],
+  ['T3', 'CAMERON YOUNG', '-13', '', 44.1],
+  ['T3', 'XANDER SCHAUFFELE', '-13', '', 44.9],
+  ['T6', 'SI WOO KIM', '-12', '', 46.5],
+  ['T6', 'J.J. SPAUN', '-12', '', 47.2],
+];
+function scene6(t) {
+  const lt = t - 33.5;
+  const g = x.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, '#08142b'); g.addColorStop(1, '#0d2c1a');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  sparkles(t, 35, '255,215,120');
+  // header
+  x.fillStyle = 'rgba(255,255,255,.95)'; x.fillRect(220, 70, 840, 64 * ease(lt / .4));
+  text('LEADERBOARD · AFTER ROUND 3', W/2, 102, 30, { color: '#0b1f3a', spacing: 3, alpha: clamp((lt - .2) / .3) });
+  sweep(t, 34, 70, 134);
+  BOARD.forEach(([pos, name, score, note, at], i) => {
+    const k = back((t - at) / .5), y = 160 + i * 62;
+    if (t < at) return;
+    x.save(); x.translate((1 - clamp(k, 0, 1.2)) * -500, 0); x.globalAlpha = clamp((t - at) / .3);
+    x.fillStyle = i < 2 ? 'rgba(224,27,36,.25)' : 'rgba(255,255,255,.08)'; x.fillRect(220, y, 840, 54);
+    x.fillStyle = i < 2 ? '#ffd23f' : 'rgba(255,255,255,.35)'; x.fillRect(220, y, 6, 54);
+    text(pos, 270, y + 27, 26, { weight: 700, color: '#ccc' });
+    text(name, 330, y + 27, 28, { align: 'left', weight: 700 });
+    if (note) text(note, 760, y + 27, 18, { align: 'right', weight: 500, color: '#ffd23f', alpha: clamp((t - at - 1.6) / .5) });
+    text(score, 1030, y + 27, 32, { align: 'right', color: '#ff5a61' });
+    x.restore();
+  });
+  // "seven within two" bracket
+  const ba = clamp((t - 50.5) / .5);
+  if (ba > 0) {
+    x.save(); x.globalAlpha = ba; x.strokeStyle = '#ffd23f'; x.lineWidth = 3;
+    x.beginPath(); x.moveTo(1080, 160); x.lineTo(1100, 160); x.lineTo(1100, 588); x.lineTo(1080, 588); x.stroke();
+    text('7 within', 1170, 360, 22, { weight: 700, color: '#ffd23f' });
+    text('2 shots', 1170, 390, 22, { weight: 700, color: '#ffd23f' });
+    x.restore();
+  }
+  // Tiger row, separated
+  const ta = clamp((t - 37.5) / .5);
+  if (ta > 0) {
+    x.save(); x.globalAlpha = ta;
+    text('· · ·', W/2, 610, 22, { color: '#777' });
+    x.fillStyle = 'rgba(255,255,255,.08)'; x.fillRect(220, 630, 840, 50);
+    x.fillStyle = RED; x.fillRect(220, 630, 6, 50);
+    text('19', 270, 655, 24, { weight: 700, color: '#ccc' });
+    text('TIGER WOODS', 330, 655, 26, { align: 'left', weight: 700 });
+    text('+9', 1030, 655, 30, { align: 'right', color: '#9ab' });
+    x.restore();
+  }
+  wipe(t, 33.25);
+}
+
+// ---------- scene 7: quote (53–58) ----------
+function scene7(t) {
+  const lt = t - 53;
+  x.fillStyle = '#0b0b0d'; x.fillRect(0, 0, W, H);
+  sparkles(t, 30);
+  x.fillStyle = RED; x.fillRect(W/2 - 2, 170, 4, 80 * ease(lt / .6));
+  text('“My senses are starting', W/2, 330, 56, { weight: 400, font: 'Georgia, serif', italic: true, alpha: clamp((lt - .3) / .6) });
+  text('to come back again.”', W/2, 405, 56, { weight: 400, font: 'Georgia, serif', italic: true, alpha: clamp((lt - .9) / .6) });
+  sweep(t, 55, 290, 450);
+  text('TIGER WOODS, AFTER ROUND 3', W/2, 500, 22, { weight: 600, spacing: 6, color: '#999', alpha: clamp((lt - 1.4) / .6) });
+  wipe(t, 52.75);
+}
+
+// ---------- scene 8: finale (58–65) ----------
+function scene8(t) {
+  const lt = t - 58;
+  const g = x.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#2a0508'); g.addColorStop(1, '#8a0f16');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  // light rays
+  x.save(); x.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 10; i++) {
+    const a = i / 10 * Math.PI * 2 + lt * .15;
+    x.fillStyle = 'rgba(255,120,120,.05)'; x.beginPath(); x.moveTo(W/2, 280);
+    x.lineTo(W/2 + Math.cos(a) * 1400, 280 + Math.sin(a) * 1400);
+    x.lineTo(W/2 + Math.cos(a + .12) * 1400, 280 + Math.sin(a + .12) * 1400); x.fill();
+  }
+  x.restore();
+  sparkles(t, 60, '255,210,210');
+  x.save(); x.shadowColor = '#fff'; x.shadowBlur = 14;
+  x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = 2;
+  x.beginPath(); x.moveTo(0, 540); x.lineTo(W, 540); x.stroke(); x.restore();
+  ball(100 + ease(lt / 5) * 1080, 529, 11);
+  const a = clamp(lt / .5) * clamp((65 - t) / .6 + .0001);
+  x.save(); x.globalAlpha = a;
+  text('ONE MORE ROUND', W/2, 160, 36, { weight: 500, spacing: 10 });
+  text('SUNDAY · TODAY', W/2, 270, 110 * back((lt - .6) / .6), { shadow: true, spacing: 6, alpha: clamp((lt - .6) / .3) });
+  sweep(t, 60, 200, 340);
+  text('Still on the line. Still walking it.', W/2, 400, 42, { weight: 400, font: 'Georgia, serif', alpha: clamp((lt - 2.2) / .6) });
+  text('Sources: Golf Channel, ESPN, CBS Sports, NBC Sports, Yahoo Sports · Dec 2026', W/2, 700, 14, { weight: 400, color: '#e8b4b8', alpha: clamp((lt - 2) / .6) });
+  x.restore();
+  wipe(t, 57.75);
+}
+
+function render(t) {
+  x.clearRect(0, 0, W, H);
+  if (t < 7) scene1(t);
+  else if (t < 12) scene2(t);
+  else if (t < 20.5) scene3(t);
+  else if (t < 28.5) scene4(t);
+  else if (t < 33.5) scene5(t);
+  else if (t < 53) scene6(t);
+  else if (t < 58) scene7(t);
+  else scene8(t);
+}
+window.render = render;
+window.DURATION = DURATION;
+
+if (!window.__CAPTURE__) {
+  // Plays with the soundtrack (audio/soundtrack.wav) after a click; browsers block autoplay with sound.
+  const audio = new Audio('audio/soundtrack.wav');
+  const btn = document.createElement('button'); btn.id = 'play'; btn.textContent = '▶  Play with sound';
+  document.body.appendChild(btn);
+  render(0);
+  btn.onclick = () => {
+    btn.remove(); audio.currentTime = 0; audio.play().catch(() => {});
+    (function loop() { render(Math.min(audio.currentTime || 0, DURATION - .01)); if (!audio.ended) requestAnimationFrame(loop); })();
+  };
+}
+</script>
+</body>
+</html>

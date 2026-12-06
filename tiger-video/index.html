@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The Return: Tiger Woods at the 2026 Hero World Challenge</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;display:flex;align-items:center;justify-content:center}
+  canvas{max-width:100vw;max-height:100vh;aspect-ratio:16/9;width:100vw}
+</style>
+</head>
+<body>
+<canvas id="c" width="1280" height="720"></canvas>
+<script>
+const W = 1280, H = 720, DURATION = 32;
+const c = document.getElementById('c'), x = c.getContext('2d');
+
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const ease = t => 1 - Math.pow(1 - clamp(t), 3);
+const inOut = t => { t = clamp(t); return t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2; };
+// fade in at a, fade out at b
+const vis = (t, a, b, f = .6) => clamp((t - a) / f) * clamp((b - t) / f);
+
+function text(s, px, py, size, opts = {}) {
+  x.save();
+  x.globalAlpha *= opts.alpha ?? 1;
+  x.font = `${opts.weight || 800} ${size}px ${opts.font || 'Helvetica Neue, Arial, sans-serif'}`;
+  x.textAlign = opts.align || 'center';
+  x.textBaseline = 'middle';
+  x.fillStyle = opts.color || '#fff';
+  if (opts.spacing) x.letterSpacing = opts.spacing + 'px';
+  if (opts.shadow) { x.shadowColor = 'rgba(0,0,0,.5)'; x.shadowBlur = 20; }
+  x.fillText(s, px, py);
+  x.restore();
+}
+
+function sky(t, top, bottom) {
+  const g = x.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, top); g.addColorStop(1, bottom);
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+}
+
+function fairway(t, horizon = 470) {
+  // ocean strip (Bahamas)
+  const og = x.createLinearGradient(0, horizon - 40, 0, horizon);
+  og.addColorStop(0, '#1fa3b8'); og.addColorStop(1, '#5fd0d6');
+  x.fillStyle = og; x.fillRect(0, horizon - 40, W, 40);
+  // rolling greens
+  for (let i = 0; i < 3; i++) {
+    x.fillStyle = ['#2f8a3a', '#26772f', '#1d6326'][i];
+    x.beginPath(); x.moveTo(0, H);
+    for (let px = 0; px <= W; px += 20) {
+      const py = horizon + i * 60 + Math.sin(px / (260 - i * 50) + i * 2 + t * .15) * (18 - i * 4);
+      x.lineTo(px, py);
+    }
+    x.lineTo(W, H); x.closePath(); x.fill();
+  }
+  // mowing stripes
+  x.save(); x.globalAlpha = .06; x.fillStyle = '#fff';
+  for (let i = -10; i < 20; i++) {
+    x.beginPath();
+    x.moveTo(W/2 + i*80 - 40, horizon); x.lineTo(W/2 + i*80, horizon);
+    x.lineTo(W/2 + i*240, H); x.lineTo(W/2 + i*240 - 120, H); x.fill();
+  }
+  x.restore();
+}
+
+function palm(px, py, s, t) {
+  x.save(); x.translate(px, py); x.scale(s, s);
+  x.strokeStyle = '#3b2a1a'; x.lineWidth = 10; x.lineCap = 'round';
+  x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(15, -80, 5, -160); x.stroke();
+  x.translate(5, -160);
+  for (let i = 0; i < 6; i++) {
+    const a = -Math.PI + i * Math.PI / 5 + Math.sin(t * 1.5 + i) * .05;
+    x.strokeStyle = '#1e5a25'; x.lineWidth = 8;
+    x.beginPath(); x.moveTo(0, 0);
+    x.quadraticCurveTo(Math.cos(a) * 50, Math.sin(a) * 50 - 25, Math.cos(a) * 90, Math.sin(a) * 90 + 20);
+    x.stroke();
+  }
+  x.restore();
+}
+
+function flag(px, py, s, t, col = '#e01b24') {
+  x.save(); x.translate(px, py); x.scale(s, s);
+  x.fillStyle = 'rgba(0,0,0,.35)'; x.beginPath(); x.ellipse(0, 0, 18, 5, 0, 0, 7); x.fill();
+  x.strokeStyle = '#eee'; x.lineWidth = 3; x.beginPath(); x.moveTo(0, 0); x.lineTo(0, -120); x.stroke();
+  x.fillStyle = col; x.beginPath(); x.moveTo(0, -120);
+  for (let i = 0; i <= 10; i++) x.lineTo(i * 5, -120 + Math.sin(t * 5 + i * .6) * 3 * (i / 10));
+  x.lineTo(50, -95); x.lineTo(0, -88); x.fill();
+  x.restore();
+}
+
+function ball(px, py, r) {
+  const g = x.createRadialGradient(px - r*.35, py - r*.35, r*.1, px, py, r);
+  g.addColorStop(0, '#fff'); g.addColorStop(1, '#c9c9c9');
+  x.fillStyle = g; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill();
+}
+
+function vignette() {
+  const g = x.createRadialGradient(W/2, H/2, H*.3, W/2, H/2, H*.9);
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.55)');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+}
+
+function bar(px, py, w, h, col, a) { x.save(); x.globalAlpha = a; x.fillStyle = col; x.fillRect(px, py, w, h); x.restore(); }
+
+// ---------- scenes ----------
+function scene1(t) { // 0-5: title
+  sky(t, '#0b1d3a', '#f39c4a');
+  fairway(t);
+  palm(140, 500, 1.1, t); palm(1150, 490, .9, t);
+  flag(860, 520, 1, t);
+  // ball rolls into the cup
+  const p = ease(t / 3.2);
+  const bx = 200 + p * 660, by = 640 - p * 120;
+  if (t < 3.3) ball(bx, by, 12 - p * 6);
+  const a = vis(t, .8, 5.2);
+  x.save(); x.globalAlpha = a;
+  bar(0, 120, W, 4, '#e01b24', a);
+  text('THE RETURN', W/2, 220, 120 + 10 * ease((t - .8) / 2), { shadow: true, spacing: 8 });
+  text('TIGER WOODS  ·  2026 HERO WORLD CHALLENGE', W/2, 320, 30, { weight: 500, spacing: 4, shadow: true });
+  x.restore();
+}
+
+function scene2(t) { // 5-11: the layoff
+  const lt = t - 5;
+  sky(t, '#0d0d12', '#1b1f2a');
+  const a = vis(t, 5, 11.2);
+  x.save(); x.globalAlpha = a;
+  // timeline
+  const p = ease(lt / 3);
+  x.strokeStyle = '#444'; x.lineWidth = 6; x.beginPath(); x.moveTo(200, 380); x.lineTo(1080, 380); x.stroke();
+  x.strokeStyle = '#e01b24'; x.beginPath(); x.moveTo(200, 380); x.lineTo(200 + 880 * p, 380); x.stroke();
+  [[200, 'JULY 2024', 'The Open Championship'], [640, '2025', 'Back surgery · Achilles rupture'], [1080, 'DEC 2026', 'Back in competition']]
+    .forEach(([px, h, s], i) => {
+      const k = clamp((lt - i * 1.2) / .6);
+      x.save(); x.globalAlpha = a * k;
+      x.fillStyle = i === 2 ? '#e01b24' : '#fff'; x.beginPath(); x.arc(px, 380, 12, 0, 7); x.fill();
+      text(h, px, 320, 34, { color: i === 2 ? '#ff4d55' : '#fff' });
+      text(s, px, 440, 22, { weight: 400, color: '#bbb' });
+      x.restore();
+    });
+  text('More than two years away from competitive golf', W/2, 180, 40, { weight: 600, alpha: clamp((lt - .3) / .8) });
+  x.restore();
+}
+
+function scene3(t) { // 11-16.5: the setting
+  const lt = t - 11;
+  sky(t, '#4fb3e8', '#bfe9ff');
+  // sun
+  x.fillStyle = 'rgba(255,240,180,.9)'; x.beginPath(); x.arc(1050, 150, 60, 0, 7); x.fill();
+  fairway(t, 450);
+  palm(90, 520, 1.2, t); palm(260, 470, .7, t); palm(1180, 500, 1, t);
+  flag(700 + lt * 10, 500, .8, t);
+  vignette();
+  const a = vis(t, 11, 16.7);
+  x.save(); x.globalAlpha = a;
+  x.fillStyle = 'rgba(0,0,0,.55)'; x.fillRect(80, 90, 620, 260 * ease(lt / .8));
+  bar(80, 90, 8, 260 * ease(lt / .8), '#e01b24', 1);
+  [['ALBANY GOLF CLUB', 44, 800], ['New Providence, Bahamas', 26, 400], ['December 3 – 6, 2026', 26, 400], ['Limited-field event · Tiger is the host', 22, 400]]
+    .forEach(([s, sz, w], i) => text(s, 120, 140 + i * 58 + (i ? 10 : 0), sz,
+      { align: 'left', weight: w, alpha: clamp((lt - .4 - i * .4) / .5) }));
+  x.restore();
+}
+
+function scene4(t) { // 16.5-23: round 1 – the 361-yard drive
+  const lt = t - 16.5;
+  sky(t, '#123a6b', '#6fb7e0');
+  fairway(t, 520);
+  const a = vis(t, 16.5, 23.2);
+  // ball flight
+  const p = inOut((lt - .5) / 3);
+  const sx = 120, sy = 600, ex = 1140, ey = 580;
+  x.save(); x.globalAlpha = a;
+  x.strokeStyle = 'rgba(255,255,255,.75)'; x.lineWidth = 3; x.setLineDash([2, 10]);
+  x.beginPath();
+  for (let i = 0; i <= 60 * p; i++) {
+    const q = i / 60, px = sx + (ex - sx) * q, py = sy + (ey - sy) * q - Math.sin(q * Math.PI) * 380;
+    i ? x.lineTo(px, py) : x.moveTo(px, py);
+  }
+  x.stroke(); x.setLineDash([]);
+  const bx = sx + (ex - sx) * p, by = sy + (ey - sy) * p - Math.sin(p * Math.PI) * 380;
+  ball(bx, by, 9);
+  const yards = Math.round(361 * p);
+  text(yards + '', W/2, 230, 150, { shadow: true });
+  text('YARDS', W/2, 320, 34, { weight: 500, spacing: 10, shadow: true });
+  text('Longest drive of Round 1  ·  par-5 3rd', W/2, 120, 28, { weight: 500, alpha: clamp((lt - 3.5) / .6), shadow: true });
+  x.restore();
+}
+
+function scene5(t) { // 23-27.5: the honest scorecard
+  const lt = t - 23;
+  sky(t, '#0e2a17', '#1b4a2a');
+  const a = vis(t, 23, 27.7);
+  x.save(); x.globalAlpha = a;
+  // scorecard
+  const cw = 520, ch = 300, cx = W/2 - cw/2, cy = 200;
+  x.fillStyle = '#f6f2e6'; x.fillRect(cx, cy, cw, ch * ease(lt / .6));
+  if (lt > .5) {
+    text('ROUND 1', W/2, cy + 50, 30, { color: '#1b4a2a', spacing: 6 });
+    text('77', W/2, cy + 150, 120, { color: '#c0141c', alpha: clamp((lt - .8) / .5) });
+    text('+5', W/2, cy + 245, 36, { color: '#333', alpha: clamp((lt - 1.2) / .5) });
+  }
+  text('Rust after a long layoff. The point is he is out there.', W/2, 600, 28, { weight: 500, alpha: clamp((lt - 1.8) / .6) });
+  x.restore();
+}
+
+function scene6(t) { // 27.5-32: final round today
+  const lt = t - 27.5;
+  sky(t, '#1a0507', '#7a0d14');
+  // sunday red sweep
+  x.save(); x.globalAlpha = .25;
+  for (let i = 0; i < 6; i++) { x.fillStyle = '#e01b24'; x.fillRect(-200 + ((lt * 300 + i * 260) % (W + 400)), 0, 80, H); }
+  x.restore();
+  flag(W/2, 640, 1.2, t, '#fff');
+  const a = clamp(lt / .6) * clamp((32 - t) / .4 + .0001);
+  x.save(); x.globalAlpha = a;
+  text('SUNDAY  ·  FINAL ROUND', W/2, 170, 36, { weight: 500, spacing: 8 });
+  text('TODAY', W/2, 280, 140, { shadow: true, spacing: 12 });
+  text('Welcome back, Tiger.', W/2, 410, 48, { weight: 400, alpha: clamp((lt - 1.2) / .6), font: 'Georgia, serif' });
+  text('Sources: Golf Channel, CBS Sports, Sky Sports, Yahoo Sports · Dec 2026', W/2, 700, 14, { weight: 400, color: '#e8b4b8', alpha: clamp((lt - 1.5) / .6) });
+  x.restore();
+}
+
+function render(t) {
+  x.clearRect(0, 0, W, H);
+  if (t < 5.2) scene1(t);
+  else if (t < 11.2) scene2(t);
+  else if (t < 16.7) scene3(t);
+  else if (t < 23.2) scene4(t);
+  else if (t < 27.7) scene5(t);
+  else scene6(t);
+}
+window.render = render;
+window.DURATION = DURATION;
+
+if (!window.__CAPTURE__) {
+  let start = performance.now();
+  (function loop(now) {
+    const t = ((now - start) / 1000) % DURATION;
+    render(t);
+    requestAnimationFrame(loop);
+  })(start);
+}
+</script>
+</body>
+</html>
