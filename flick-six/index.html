@@ -348,7 +348,7 @@ function prePlay(goFor){
 function hidePlay(){$('#sheet').classList.remove('on');$('#chg').style.display='none'}
 $('#sheet').onclick=e=>{const kb=e.target.closest('[data-k]');if(kb){hidePlay();return clockAct(kb.dataset.k)}
   const db=e.target.closest('[data-d]');
-  if(db){hidePlay();P=lineup(cpuCall(),db.dataset.d);P.phase='pre';$('#chg').style.display='block';hint('Tap a defender to control, tap the field to snap');return}
+  if(db){hidePlay();P=lineup(cpuCall(),db.dataset.d);P.phase='pre';$('#chg').style.display='block';hint(matchMedia('(hover:hover)').matches?'Click a defender, press Space or type a number to switch. Click the field or press Enter to snap':'Tap a defender to control, tap the field to snap');return}
   const b=e.target.closest('[data-p]');if(!b)return;const id=b.dataset.p;hidePlay();
   if(id=='punt')return punt();if(id=='fg')return fieldGoal();
   const dc=pick(['base','base','blitz','prevent','runstop']);
@@ -447,12 +447,28 @@ function coverage(dt,tg){
 function step(dt){
   if(!P||P.phase=='call'||P.phase=='pre'||P.phase=='dead')return;
   P.t+=dt;for(const p of P.o.concat(P.d))if(p.stun>0)p.stun-=dt;
-  const c=P.ctrl;if(G.poss==1&&c&&touch.on&&c.stun<=0){moveTo(c,fieldX(touch.x),fieldY(touch.y)+2,c.spd*1.05,dt);c.x=clamp(c.x,-26.5,26.5)}
+  const c=P.ctrl,kx=(keys.ArrowRight||keys.KeyD?1:0)-(keys.ArrowLeft||keys.KeyA?1:0),ky=(keys.ArrowUp||keys.KeyW?1:0)-(keys.ArrowDown||keys.KeyS?1:0);
+  if(G.poss==1&&c&&!touch.on&&(kx||ky)&&c.stun<=0){const n=Math.hypot(kx,ky),v=c.spd*1.05;c.vx=kx/n*v;c.vy=ky/n*v;c.x=clamp(c.x+c.vx*dt,-26.5,26.5);c.y+=c.vy*dt}
+  if(G.poss==1&&c&&touch.on&&c.stun<=0){moveTo(c,fieldX(touch.x),fieldY(touch.y)+2,c.spd*1.05,dt);c.x=clamp(c.x,-26.5,26.5)}
   if(G.poss==1&&P.phase=='live'&&P.t>=P.readT)cpuQB();
   if(P.phase=='live'){P.recv.forEach(r=>follow(r,dt));coverage(dt);protect(dt);P.ball.x=P.qb.x;P.ball.y=P.qb.y}
   else if(P.phase=='air')air(dt);else if(P.phase=='run')runStep(dt);
 }
-function isCtl(d){return G.poss==1&&d===P.ctrl&&touch.on}
+function isCtl(d){return G.poss==1&&d===P.ctrl&&(touch.on||keyMove())}
+/* Keyboard defense: arrows or WASD move your defender, Space switches to the one nearest the ball, type a jersey number to pick one, Enter snaps */
+let numBuf='',numT;function flashNum(t){const h=$('#hint'),o=h.textContent;h.textContent='Defender '+t;setTimeout(()=>{if(h.textContent=='Defender '+t)h.textContent=o.startsWith('Defender')?'':o},900)}
+const keys={};const keyMove=()=>keys.ArrowUp||keys.ArrowDown||keys.ArrowLeft||keys.ArrowRight||keys.KeyW||keys.KeyA||keys.KeyS||keys.KeyD;
+function switchDef(){const b=P.carrier||P.ball,list=P.d.slice().sort((a,c)=>dist(a,b)-dist(c,b));P.ctrl=list[0]===P.ctrl?list[1]:list[0]}
+addEventListener('keydown',e=>{if(!G||!P||G.poss!=1||!$('#game').classList.contains('on')||$('#ov').classList.contains('on'))return;
+  if(e.code=='Space'&&P.phase!='call'&&P.phase!='dead'){e.preventDefault();switchDef()}
+  else if(/^(Digit|Numpad)[0-9]$/.test(e.code)&&P.phase!='call'&&P.phase!='dead'){e.preventDefault();numBuf+=e.code.slice(-1);clearTimeout(numT);
+    const exact=P.d.find(d=>String(d.num)==numBuf),more=P.d.some(d=>String(d.num).startsWith(numBuf)&&String(d.num)!=numBuf);
+    if(exact&&!more){P.ctrl=exact;numBuf='';flashNum('#'+exact.num)}else if(!more&&!exact){flashNum('No #'+numBuf);numBuf=''}
+    else{flashNum('#'+numBuf+'...');numT=setTimeout(()=>{const d=P&&P.d.find(d=>String(d.num)==numBuf);if(d)P.ctrl=d;numBuf=''},900)}}
+  else if(e.code=='Enter'&&P.phase=='pre'){e.preventDefault();snap()}
+  else if(/^(Arrow|Key[WASD]$)/.test(e.code)&&P.phase!='call'){e.preventDefault();keys[e.code]=1}});
+addEventListener('keyup',e=>{keys[e.code]=0});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=0});
 function cpuQB(){let best=null,bs=-99,bsep=0;
   for(const r of P.recv){if(!r.way.length)continue;let sep=99;for(const d of P.d)sep=Math.min(sep,dist(d,r));
     const sc=Math.min(sep,6)+(r.y-G.los)*.05+(r.y-G.los>=G.togo?.8:0);if(sc>bs){bs=sc;best=r;bsep=sep}}

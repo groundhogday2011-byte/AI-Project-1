@@ -11,7 +11,7 @@ Saves to `localStorage` (keys start with `f6_`): game in progress (`cur`), quick
 
 ## How it plays
 - **Offense**: pick a play card, tap the field to snap. Flick to pass (direction sets the angle, speed sets the distance); tap a receiver to lob. Hold and drag to steer a runner, swipe sideways to juke. If you don't steer, the runner follows his lane and slides away from the nearest tackler.
-- **Defense**: pick a call, tap a defender to control him, tap the field to snap, hold and drag to move.
+- **Defense**: pick a call, tap a defender to control him, tap the field to snap, hold and drag to move. On a keyboard: arrows or WASD move, Space switches to the defender nearest the ball, type a jersey number to pick one, Enter snaps.
 - **Clock**: plays use their real time ×1.5, plus 3 seconds, plus runoff between plays while the clock runs: normally 21s; 9s in no-huddle (a team trailing in the last two minutes of a half, or any team in the last two minutes before halftime, and always in the drill); 33s when the CPU is ahead in the last five minutes.
 - **Timeouts**: three per half (two in overtime), shown as pips under each team tag. When a play ends in bounds, the play sheet offers **Timeout** (gives back the runoff), **Spike it** (gives back the runoff, costs a down) and, when you lead in the 4th, **Take a knee**. If the runoff would end a half you still need, one of your timeouts is called automatically. The CPU uses its timeouts when it is behind late.
 - **After a touchdown**: kick the extra point (timing meter) or go for two from the 2 yard line. The CPU goes for two late when the score calls for it.
