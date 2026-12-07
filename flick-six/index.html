@@ -328,9 +328,12 @@ function lineup(call,dc){
 }
 function snap(){
   P.phase=P.call.type=='pass'?'live':'run';P.t=0;$('#chg').style.display='none';
-  if(P.phase=='run'){P.carrier=P.rb;P.rb.lane=P.call.lane;const rs=P.dc=='runstop',bl=P.dc=='blitz';for(const d of P.d)d.stun=d.role=='DL'?(rs?.3:.7)+rnd()*.6:d.role=='LB'?(rs?.1:bl?.35:.65):.25;hint(G.poss?'Drag your defender to the ball carrier':'Hold and drag to steer, swipe sideways to juke')}
+  if(P.phase=='run'){P.carrier=P.rb;P.rb.lane=P.call.lane;assignBlocks();const rs=P.dc=='runstop',bl=P.dc=='blitz';for(const d of P.d)d.stun=d.role=='DL'?(rs?.3:.7)+rnd()*.6:d.role=='LB'?(rs?.1:bl?.35:.65):.25;hint(G.poss?'Drag your defender to the ball carrier':'Hold and drag to steer, swipe sideways to juke')}
   else hint(G.poss?'Drag to cover, jump the throw or chase the QB':'Flick toward an open receiver');
 }
+/* Run blocking: tackles and guards take the linemen, the center climbs to a linebacker, receivers take their corners */
+function assignBlocks(){const lb=P.d.filter(d=>d.role=='LB').sort((a,b)=>Math.abs(a.x-P.call.lane)-Math.abs(b.x-P.call.lane));
+  P.ol.forEach((o,i)=>o.blk=i==2?lb[0]:P.dl[[0,1,-1,2,3][i]]);for(const d of P.d)if(d.man&&d.role=='CB')d.man.blk=d}
 function moveTo(p,tx,ty,spd,dt){const dx=tx-p.x,dy=ty-p.y,d=Math.hypot(dx,dy);if(d<.05){p.vx=p.vy=0;return}
   const s=Math.min(spd,d/dt);p.ux=dx/d;p.uy=dy/d;p.vx=p.ux*s;p.vy=p.uy*s;p.x+=p.vx*dt;p.y+=p.vy*dt}
 function follow(p,dt){
@@ -370,7 +373,7 @@ function cpuQB(){let best=null,bs=-99,bsep=0;
   throwTo(best.x+best.vx*T+(rnd()-.5)*n,best.y+best.vy*T+(rnd()-.5)*n,false,true)}
 function throwTo(tx,ty,lob,noAssist){
   const qb=P.qb,d=Math.hypot(tx-qb.x,ty-qb.y),T=(lob?.55:.3)+d/(lob?18:23);
-  if(!lob&&!noAssist){let best=null,bd=6;for(const r of P.recv){const px=r.x+r.vx*T,py=r.y+r.vy*T,k=Math.hypot(px-tx,py-ty);if(k<bd){bd=k;best=[px,py]}}
+  if(!lob&&!noAssist){let best=null,bd=6+d*.06;for(const r of P.recv){const px=r.x+r.vx*T,py=r.y+r.vy*T,k=Math.hypot(px-tx,py-ty);if(k<bd){bd=k;best=[px,py]}}
     if(best){tx=lerp(tx,best[0],.65);ty=lerp(ty,best[1],.65)}}
   Object.assign(P.ball,{x0:qb.x,y0:qb.y,tx,ty,T,h:Math.max(2,d*(lob?.3:.16))});P.throwT=P.t;P.phase='air';hint('');
 }
@@ -380,39 +383,56 @@ function air(dt){
   P.recv.forEach(r=>dist(r,tg)<10?moveTo(r,tg.x,tg.y,r.spd,dt):follow(r,dt));
   coverage(dt,tg);protect(dt);if(s>=1)catchBall(tg);
 }
+function nearD(t){let b=null,bd=99;for(const d of P.d){const k=dist(d,t);if(k<bd){bd=k;b=d}}return b}
 function catchBall(t){
   if(Math.abs(t.x)>26.65||t.y>110)return endPlay({type:'inc',msg:'Out of bounds'});
   let ro=null,dO=99,dD=99;for(const r of P.recv){const k=dist(r,t);if(k<dO){dO=k;ro=r}}
   for(const d of P.d)if(d.role!='DL')dD=Math.min(dD,dist(d,t));
-  if(dO<=1.9){const con=dD<1.9,p=con?clamp(.45+(dD-dO)*.3+P.edge,.12,.85):.95;
+  if(dO<=1.9){const con=dD<1.9,p=con?clamp(.52+(dD-dO)*.3+P.edge,.15,.88):.95;
     if(rnd()<p){ro.x=t.x;ro.y=t.y;if(t.y>=100)return endPlay({type:'td'});P.carrier=ro;P.phase='run';ro.lane=null;hint(G.poss?'Caught. Chase him down!':'Hold and drag to steer, swipe sideways to juke');return}
-    if(con&&dD<dO+.2&&rnd()<.22)return endPlay({type:'int',y:t.y});
+    if(con&&dD<dO+.2&&rnd()<.08)return endPlay({type:'int',y:t.y,by:nearD(t)});
     return endPlay({type:'inc',msg:con?'Broken up':'Dropped'})}
-  if(dD<=1.4&&rnd()<.45)return endPlay({type:'int',y:t.y});
+  if(dD<=1.4&&rnd()<.2)return endPlay({type:'int',y:t.y,by:nearD(t)});
   endPlay({type:'inc',msg:'Incomplete'});
 }
 function runStep(dt){
-  const c=P.carrier;c.slow=(c.slow||0)-dt;const sp=c.spd*(c.slow>0?.55:1)*(P.juke>0?1.1:1);let vx,vy;
+  const c=P.carrier;c.slow=(c.slow||0)-dt;const sp=c.spd*(c.slow>0?.55:1)*(P.juke>0?1.1:1)*(G.poss?.93:1);let vx,vy;
   if(P.juke>0){P.juke-=dt;vx=P.jdir*sp*.92;vy=sp*.4}
   else if(G.poss==1){let tx=c.lane!=null&&c.y<G.los+1.5?c.lane:c.x,th=null,td=6;
     for(const d of P.d){if(d.stun>0||d.y<c.y-1)continue;const k=dist(d,c);if(k<td){td=k;th=d}}
-    if(th){tx=c.x-Math.sign((th.x-c.x)||(rnd()-.5))*5*(1-td/6);if(td<2.2&&!th.juked){th.juked=1;if(rnd()<.3){P.juke=.42;P.jdir=Math.sign(tx-c.x)||1}}}
+    if(th){tx=c.x-Math.sign((th.x-c.x)||(rnd()-.5))*3*(1-td/6);if(td<2.2&&!th.juked){th.juked=1;if(rnd()<.2){P.juke=.42;P.jdir=Math.sign(tx-c.x)||1}}}
     tx=clamp(tx,-23,23);vx=clamp((tx-c.x)*2.2,-sp*.8,sp*.8);vy=Math.max(sp*.35,Math.sqrt(sp*sp-vx*vx))}
   else if(touch.on){vx=clamp((fieldX(touch.x)-c.x)*2.5,-sp*.85,sp*.85);vy=Math.sqrt(sp*sp-vx*vx)}
   else if(c.lane!=null&&c.y<G.los+1.5){vx=clamp((c.lane-c.x)*2.2,-sp*.9,sp*.9);vy=Math.max(sp*.35,Math.sqrt(sp*sp-vx*vx)*.75)}
-  else{vx=0;vy=sp}
+  else{/* no steering: keep heading upfield but slide away from the closest tackler ahead */
+    let th=null,td=4.5;for(const d of P.d){if(d.stun>0||d.y<c.y-.5)continue;const k=dist(d,c);if(k<td){td=k;th=d}}
+    const tx=th?c.x-Math.sign((th.x-c.x)||(c.x>=0?-1:1))*3.5*(1-td/4.5):c.x;
+    vx=clamp((clamp(tx,-24,24)-c.x)*2,-sp*.6,sp*.6);vy=Math.sqrt(sp*sp-vx*vx)}
   c.vx=vx;c.vy=vy;c.x+=vx*dt;c.y+=vy*dt;P.ball.x=c.x;P.ball.y=c.y;
   if(c.y>=100)return endPlay({type:'td'});
   if(Math.abs(c.x)>26.65)return endPlay({type:'oob',y:c.y});
-  for(const d of P.d){if(d.stun>0)continue;const k=dist(d,c),ld=.35*Math.min(1,k/6);
+  for(const d of P.d){if(d.stun>0)continue;const k=dist(d,c),ld=(d.role=="S"||d.role=="CB"?.6:.35)*Math.min(1,k/6);
     if(!isCtl(d))moveTo(d,c.x+c.vx*ld,c.y+c.vy*ld,d.spd*(d.role=='DL'?.85:1),dt);
-    if(dist(d,c)<1.05){if(rnd()<(P.juke>0?.6:.22)+P.edge-(G.poss&&d===P.ctrl?.12:0)){d.stun=.9;c.slow=.3;flash('Broke a tackle!')}else return endPlay({type:'tackle',y:c.y+(c.vy>2?1:0)})}}
-  for(const o of P.o){if(o===c)continue;o.cool-=dt;if(o.cool>0)continue;let b=null,bd=7;
-    for(const d of P.d){if(d.stun>0||d.y<c.y-3)continue;const k=dist(o,d);if(k<bd){bd=k;b=d}}
-    if(b){moveTo(o,b.x,b.y,o.spd,dt);if(bd<1.2){if(rnd()<.72)b.stun=.7+rnd()*.6;o.cool=.9}}}
+    if(dist(d,c)<1.05){if(rnd()<(P.juke>0?.6:.22)+P.edge-(G.poss?(d===P.ctrl?.14:.05):0)){d.stun=.9;c.slow=.3;flash('Broke a tackle!')}else return endPlay({type:'tackle',y:c.y+(c.vy>2?1:0),by:d,who:c})}}
+  block(c,dt);
+}
+/* Blockers pick up a defender, stay between him and the ball carrier, and hold him until he sheds the block */
+function block(c,dt){
+  const shed=clamp(.38+(P.defT.def-P.offT.off)/50,.15,.8),taken=new Set();
+  for(const o of P.o)if(o.blk)taken.add(o.blk);
+  for(const o of P.o){if(o===c||o.role=='QB')continue;o.cool-=dt;if(o.cool>0){o.blk=null;continue}
+    let b=o.blk;
+    if(!b||b.y<c.y-2.5||dist(b,o)>9){if(b)taken.delete(b);b=null;let bd=9;
+      for(const d of P.d){if(taken.has(d)||d.y<c.y-2.5)continue;const k=dist(o,d);if(k<bd){bd=k;b=d}}
+      o.blk=b;if(b)taken.add(b)}
+    if(!b)continue;
+    const k=dist(b,c)||1,gx=b.x+(c.x-b.x)/k*.9,gy=b.y+(c.y-b.y)/k*.9;moveTo(o,gx,gy,o.spd*1.1,dt);
+    if(dist(o,b)<1.5){b.stun=Math.max(b.stun,.12);
+      if(o.role=='OL'&&c.y<G.los+3){const side=Math.sign(b.x-c.x)||(b.x>=0?1:-1);b.x+=side*1.6*dt;b.y+=.5*dt}
+      if(rnd()<shed*(o.role=='OL'?1:2.2)*dt){b.stun=.3;o.blk=null;o.cool=1.4}}}
 }
 function endPlay(r){
-  if(P.phase=='dead')return;P.phase='dead';r.t=P.t;hint('');
+  if(P.phase=='dead')return;if(SIM){P.phase='dead';r.t=P.t;P.res=r;return}P.phase='dead';r.t=P.t;hint('');
   if(['tackle','sack','oob'].includes(r.type)&&r.y<=0)r.type='safety';
   const g=Math.round(r.y)-G.los;
   const d=G.poss==1,gt=g>0?`Gain of ${g}`:g<0?`Loss of ${-g}`:'No gain';
@@ -532,6 +552,16 @@ function overlay(html,acts,keep){const b=$('#ovBox');b.innerHTML=html+'<div clas
   acts.forEach(([l,f],i)=>{const x=document.createElement('button');x.className='btn'+(i?' ghost':'');x.textContent=l;x.onclick=()=>{if(!keep)closeOv();f()};a.append(x)});
   $('#ov').classList.add('on');setTimeout(()=>{const f=a.querySelector('button');f&&f.focus()},50)}
 function closeOv(){$('#ov').classList.remove('on')}
+/* Debug: open with #debug to expose a headless play simulator for tuning */
+let SIM=false;
+if(/debug/.test(location.hash))window.F6={
+  sim(id,dc,o={}){G=newGame(TEAMS[o.u??0],TEAMS[o.c??1],3);G.poss=o.poss||0;G.los=o.los||30;G.togo=10;
+    P=lineup(PLAYS.find(p=>p.id==id),dc||'base');SIM=true;snap();let n=0,thrown=false;
+    while(P.phase!='dead'&&n++<1200){
+      if(!G.poss&&P.phase=='live'&&!thrown&&P.t>=(o.at||1.6)){thrown=true;const r=P.rb===P.recv[o.tgt??0]?P.recv[1]:P.recv[o.tgt??0],tx=r.x+r.vx*(o.lead??.5),ty=r.y+r.vy*(o.lead??.5),
+        d=Math.hypot(tx-P.qb.x,ty-P.qb.y);throwTo(P.qb.x+(tx-P.qb.x)/d*(d+(o.err||0)*(rnd()-.5)),P.qb.y+(ty-P.qb.y)/d*(d+(o.err||0)*(rnd()-.5)),false)}
+      step(1/60)}
+    SIM=false;const r=P.res||{type:'timeout'};r.g=r.type=='td'?100-G.los:r.type=='inc'||r.type=='int'?0:Math.round(r.y)-G.los;return r}};
 $('#bPause').onclick=()=>overlay(`<h2>Paused</h2>${scoreLine()}<p>Your game is saved at the start of each play, so you can come back to it from the home screen.</p>`,[['Resume',()=>{}],['Quit to home',()=>{P=null;home()}]]);
 home();
 }
